@@ -1,6 +1,45 @@
 import * as React from "react";
 import { cx } from "../utils";
 
+/* ------------------------------------------------------------------ icons -- */
+
+// Iconos inline (lucide Menu / X) — el library es zero-dep, así que replicamos
+// la geometría exacta de lucide-react en SVG en vez de añadir la dependencia.
+// Decorativos: el aria-label del botón aporta el nombre accesible.
+const iconBaseProps = {
+  width: 20,
+  height: 20,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+  focusable: false as const,
+};
+
+/** MenuIcon — equivalente a lucide-react `Menu` (tres líneas). */
+function MenuIcon() {
+  return (
+    <svg {...iconBaseProps}>
+      <line x1="4" x2="20" y1="6" y2="6" />
+      <line x1="4" x2="20" y1="12" y2="12" />
+      <line x1="4" x2="20" y1="18" y2="18" />
+    </svg>
+  );
+}
+
+/** CloseIcon — equivalente a lucide-react `X` (dos trazos cruzados). */
+function CloseIcon() {
+  return (
+    <svg {...iconBaseProps}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
 /* ------------------------------------------------------------------ shell -- */
 
 export interface AppShellProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -10,26 +49,75 @@ export interface AppShellProps extends React.HTMLAttributes<HTMLDivElement> {
   sidebar?: React.ReactNode;
   /** Collapses the sidebar to icon-rail width. */
   collapsed?: boolean;
+  /**
+   * Accessible label for the sidebar landmark (passed to aria-label on <aside>).
+   * Defaults to "Navegación" when not provided.
+   */
+  sidebarLabel?: string;
+  /**
+   * Label for the skip-to-content link. Defaults to "Saltar al contenido".
+   * Set to null to suppress the skip link (not recommended for a11y).
+   */
+  skipLabel?: string | null;
 }
 
 /**
  * AppShell — composes the shell grid with topbar + sidebar + content slots.
  * Layout (grid): topbar spans full width; sidebar + content sit below.
+ *
+ * a11y: renders a skip-link as first child, gives <main id="cui-main"> and
+ * <aside aria-label> so AT can navigate landmarks; the hamburger icon (inline
+ * lucide SVG) is aria-hidden so the button label is the only name announced.
  */
 export const AppShell = React.forwardRef<HTMLDivElement, AppShellProps>(function AppShell(
-  { topbar, sidebar, collapsed, className, children, ...rest },
+  { topbar, sidebar, collapsed, sidebarLabel = "Navegación", skipLabel = "Saltar al contenido", className, children, ...rest },
   ref
 ) {
+  // Mobile drawer state: the sidebar is off-canvas on small screens and opened
+  // via the hamburger in the topbar. Lives here so EVERY app inherits responsive
+  // nav from prizma-ui instead of reimplementing it (audit: behavioural modularity).
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const closeMobile = React.useCallback(() => setMobileOpen(false), []);
+
   return (
     <div
       ref={ref}
       className={cx("cui-shell", className)}
       data-collapsed={collapsed ? "true" : undefined}
+      data-mobile-open={mobileOpen ? "true" : undefined}
       {...rest}
     >
-      {topbar != null && <Topbar>{topbar}</Topbar>}
-      {sidebar != null && <Sidebar>{sidebar}</Sidebar>}
-      <main className="cui-shell__content">{children}</main>
+      {/* Skip-link: off-screen until focused; jumps to <main id="cui-main">. */}
+      {skipLabel != null && (
+        <a className="cui-skip-link" href="#cui-main">
+          {skipLabel}
+        </a>
+      )}
+      {topbar != null && (
+        <Topbar>
+          {sidebar != null && (
+            <button
+              type="button"
+              className="cui-shell__menu-btn"
+              aria-label={mobileOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen((o) => !o)}
+            >
+              {/* Iconos lucide-equivalentes; el aria-label del botón es el nombre accesible. */}
+              {mobileOpen ? <CloseIcon /> : <MenuIcon />}
+            </button>
+          )}
+          {topbar}
+        </Topbar>
+      )}
+      {sidebar != null && (
+        <Sidebar aria-label={sidebarLabel} onClick={closeMobile}>{sidebar}</Sidebar>
+      )}
+      {sidebar != null && (
+        <div className="cui-shell__backdrop" onClick={closeMobile} aria-hidden="true" />
+      )}
+      {/* id="cui-main" is the skip-link target and the main content landmark. */}
+      <main id="cui-main" className="cui-shell__content">{children}</main>
     </div>
   );
 });
@@ -103,7 +191,8 @@ export const NavItem = React.forwardRef<HTMLElement, NavItemProps>(function NavI
         aria-current={active ? "page" : undefined}
         {...(rest as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
       >
-        {icon}
+        {/* Icon/emoji glyphs are decorative; the link text provides the accessible name. */}
+        {icon != null && <span aria-hidden="true" className="cui-nav__item-icon">{icon}</span>}
         {children}
       </a>
     );
@@ -118,7 +207,8 @@ export const NavItem = React.forwardRef<HTMLElement, NavItemProps>(function NavI
       aria-current={active ? "page" : undefined}
       {...(rest as React.ButtonHTMLAttributes<HTMLButtonElement>)}
     >
-      {icon}
+      {/* Icon/emoji glyphs are decorative; the button text provides the accessible name. */}
+      {icon != null && <span aria-hidden="true" className="cui-nav__item-icon">{icon}</span>}
       {children}
     </button>
   );
